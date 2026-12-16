@@ -3,6 +3,7 @@ import hashlib
 import json
 import re
 import time
+import integrations
 from decimal import Decimal
 
 from fastapi import Depends, HTTPException
@@ -48,7 +49,7 @@ def register(app,database,profile,visitor,owner_id):
     def options(shop:int,thread=Depends(visitor)):
         with database() as c:
             row=c.execute("SELECT id,ticket FROM orders WHERE owner=? AND thread=?",(shop,thread)).fetchone()
-            return {"items":list(menu(c,shop).values()),"services":profile(c,shop)["services"],
+            return {"items":[v for k,v in menu(c,shop).items() if integrations.available(c,shop,k)],"services":profile(c,shop)["services"],
                     "confirmed":{"id":row["id"],**json.loads(row["ticket"])} if row else None}
 
     @app.post("/api/shop/{shop}/confirm")
@@ -69,7 +70,7 @@ def register(app,database,profile,visitor,owner_id):
             items=[]
             seen=set()
             for line in body.lines:
-                if line.item not in catalog or line.item in seen:
+                if line.item not in catalog or line.item in seen or not integrations.available(c,shop,line.item):
                     raise HTTPException(409,"Menu changed. Reload and review the current items and prices.")
                 seen.add(line.item)
                 items.append({**catalog[line.item],"quantity":line.quantity})
@@ -78,7 +79,8 @@ def register(app,database,profile,visitor,owner_id):
                     "items":items,"total":sum(i["unit"]*i["quantity"] for i in items)}
             oid=c.execute("INSERT INTO orders(owner,thread,ticket,created) VALUES(?,?,?,?)",
                           (shop,thread,json.dumps(ticket),time.time())).lastrowid
-            return {"id":oid}
+        integrations.order_notice(database,oid)
+        return {"id":oid}
 
     @app.post("/api/orders/{oid}/ack")
     def acknowledge(oid:int,shop=Depends(owner_id)):

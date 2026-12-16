@@ -15,6 +15,7 @@ import pizza_ai
 import deepseek_agent
 import orders
 import faq_vectors
+import integrations
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS menu_pages(id INTEGER PRIMARY KEY AUTOINCREMENT, owner INTEGER NOT NULL REFERENCES owners, image BLOB NOT NULL,
@@ -185,6 +186,7 @@ def register(app,database,current,root):
                 if body.learn:
                     steps.append("Manager approved and saved reusable FAQ")
                 c.execute("UPDATE agent_runs SET steps=? WHERE question_id=?",(json.dumps(steps),qid))
+        integrations.manager_reply(database,qid)
         return {"ok":True}
 
     @app.get("/shop/{shop}")

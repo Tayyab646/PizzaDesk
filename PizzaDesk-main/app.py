@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 import shop_tools
 import asyncio
+import integrations
 import daily_reports
 from contextlib import suppress
 
@@ -57,6 +58,7 @@ async def lifespan(app):
             con.execute("ALTER TABLE shop_faqs ADD COLUMN answer_en TEXT NOT NULL DEFAULT ''")
         shop_tools.faq_vectors.backfill(con)
         daily_reports.install(con)
+        con.executescript(integrations.SCHEMA)
     task = asyncio.create_task(daily_reports.worker(database))
     try:
         yield
@@ -219,4 +221,5 @@ def save_profile(body: Profile, owner=Depends(current)):
 
 
 shop_tools.register(app, database, current, ROOT)
+integrations.register(app, database, current)
 
